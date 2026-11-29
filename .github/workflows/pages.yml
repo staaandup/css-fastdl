@@ -1,0 +1,60 @@
+# Publishes the repo to GitHub Pages AND adds the big maps (over 100 MB) that
+# are stored as assets of the release tagged "big-maps".
+#
+# Save this file in your repo as:  .github/workflows/pages.yml
+
+name: Deploy FastDL to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published, edited]
+  workflow_dispatch:        # lets you run it by hand from the Actions tab
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Build the site folder
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # everything in the repo, without git/workflow internals
+          mkdir -p _site
+          rsync -a --exclude='.git' --exclude='.github' --exclude='_site' ./ _site/
+
+          # add the big maps from the "big-maps" release
+          mkdir -p _site/cstrike/maps
+          gh release download big-maps --repo "$GITHUB_REPOSITORY" \
+            --pattern "*.bz2" --dir _site/cstrike/maps --clobber
+
+          echo "Files in cstrike/maps:"
+          ls -lh _site/cstrike/maps
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload site
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Deploy
+        id: deployment
+        uses: actions/deploy-pages@v4
